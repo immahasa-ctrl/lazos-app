@@ -11,6 +11,16 @@ class OfflineStoryAi(private val random: Random = Random.Default) : StoryAi {
     override val displayName = "Modo sin conexión (básico)"
 
     override suspend fun reply(request: TurnRequest): AiReply {
+        val base = baseReply(request)
+        val choices = listOf(
+            listOf("Cuéntame más de ti", "¿Qué te hace feliz?", "¿Damos un paseo?"),
+            listOf("Me encanta hablar contigo", "Jaja, eres única/o", "¿Y ahora qué hacemos?"),
+            listOf("¿Cuál es tu sueño?", "Te invito a un café", "Háblame de tu día"),
+        )[random.nextInt(3)]
+        return base.copy(choices = choices)
+    }
+
+    private fun baseReply(request: TurnRequest): AiReply {
         val t = request.userText.lowercase()
         val c = request.character
         val name = request.userName
@@ -19,6 +29,14 @@ class OfflineStoryAi(private val random: Random = Random.Default) : StoryAi {
         fun pick(vararg options: String) = options[random.nextInt(options.size)]
 
         return when {
+            t.startsWith("🎁") -> AiReply(
+                pick("¡Ay! ¿Esto es para mí? *sonríe* Gracias, de verdad.", "¡Qué detalle! Me has alegrado el día."),
+                Emotion.ALEGRE, 2,
+            )
+            t.startsWith("📍") -> AiReply(
+                pick("*mira a su alrededor* Qué sitio tan bonito… me alegra estar aquí contigo.", "¡Me encanta este lugar! ¿Venías mucho por aquí?"),
+                Emotion.ALEGRE, 2,
+            )
             Safety.containsBlockedContent(t) -> AiReply(
                 "Mejor hablemos de otra cosa, ¿vale? Cuéntame algo bonito de tu día.", Emotion.PENSATIVA, -3,
             )

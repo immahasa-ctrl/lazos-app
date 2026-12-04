@@ -115,10 +115,11 @@ class ClaudeStoryAi(
                         "emotion" to mapOf("type" to "string", "enum" to Emotion.entries.map { it.name }),
                         "affinityDelta" to mapOf("type" to "integer"),
                         "memory" to mapOf("type" to "string"),
+                        "choices" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
                     )
                 )
             )
-            .putAdditionalProperty("required", JsonValue.from(listOf("text", "emotion", "affinityDelta", "memory")))
+            .putAdditionalProperty("required", JsonValue.from(listOf("text", "emotion", "affinityDelta", "memory", "choices")))
             .putAdditionalProperty("additionalProperties", JsonValue.from(false))
             .build()
 

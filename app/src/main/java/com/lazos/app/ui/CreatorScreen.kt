@@ -6,7 +6,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -170,30 +175,40 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-            // Crear desde una foto.
-            Button(
-                onClick = { if (consent) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else askConsent = true },
-                enabled = !ui.photoBusy,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            ) {
-                Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.size(8.dp))
-                Text(if (ui.photoBusy) "Analizando la foto…" else "Crear desde una foto")
-            }
-            if (ui.photoBusy) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            // Tarjeta grande de imagen: toca para añadir una foto (la IA crea el personaje a partir de ella).
+            val openPicker: () -> Unit = { if (consent) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else askConsent = true }
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.width(220.dp).aspectRatio(0.72f).clip(RoundedCornerShape(26.dp))
+                        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFE8C77A), Rosa)), RoundedCornerShape(26.dp))
+                        .clickable(enabled = !ui.photoBusy) { openPicker() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CharacterPortrait(build().copy(name = name.ifBlank { "?" }), preview, Modifier.fillMaxSize())
+                    if (photoPath == null || ui.photoBusy) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (ui.photoBusy) {
+                                CircularProgressIndicator(color = Color.White)
+                                Spacer(Modifier.height(10.dp))
+                                Text("Creando personaje…", color = Color.White)
+                            } else {
+                                Icon(Icons.Filled.AddPhotoAlternate, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                                Spacer(Modifier.height(8.dp))
+                                Text("Añadir foto", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("La IA creará el personaje", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
             }
             ui.photoError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-
-            // Vista previa.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CharacterPortrait(build().copy(name = name.ifBlank { "?" }), preview, Modifier.size(180.dp).clip(RoundedCornerShape(24.dp)))
-            }
             if (photoPath != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Usar la foto como imagen (si no, avatar dibujado)", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { photoPath = null }) { Text("Quitar foto") }
+                    Text("Se usará la foto como imagen del personaje.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { photoPath = null }) { Text("Usar avatar dibujado") }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -223,13 +238,24 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
                     age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Edad (18+) *") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(gender, { gender = it.take(30) }, label = { Text("Género") }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            Label("Género")
+            val genders = listOf("Sin especificar" to "", "♂ Masculino" to "hombre", "♀ Femenino" to "mujer", "⚧ No binario" to "no binario")
+            var customGender by remember { mutableStateOf(gender.isNotBlank() && genders.none { it.second == gender }) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                genders.forEach { (label, value) ->
+                    FilterChip(!customGender && gender == value, { customGender = false; gender = value }, { Text(label) })
+                }
+                FilterChip(customGender, { customGender = true }, { Text("Personalizado") })
+            }
+            if (customGender) {
+                OutlinedTextField(gender, { gender = it.take(30) }, label = { Text("Escribe el género") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             OutlinedTextField(tagline, { tagline = it.take(120) }, label = { Text("Descripción corta") }, modifier = Modifier.fillMaxWidth())
 
             Section("Personalidad e historia")
             OutlinedTextField(personality, { personality = it.take(600) }, label = { Text("Personalidad *") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(backstory, { backstory = it.take(1200) }, label = { Text("Su historia") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(backstory, { backstory = it.take(4000) }, label = { Text("Trasfondo (${backstory.length}/4000)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(scenario, { scenario = it.take(600) }, label = { Text("Cómo os conocéis (escenario)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(greeting, { greeting = it.take(400) }, label = { Text("Primer mensaje") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(style, { style = it.take(200) }, label = { Text("Forma de hablar") }, modifier = Modifier.fillMaxWidth())
@@ -288,11 +314,21 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
 
             errors.forEach { Text("• $it", color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = {
-                val c = build()
-                errors = vm.saveCharacter(c)
-                if (errors.isEmpty()) vm.navigate(Screen.Chat(c.id))
-            }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y empezar historia") }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = {
+                    val c = build()
+                    errors = vm.saveCharacter(c)
+                    if (errors.isEmpty()) vm.navigate(Screen.Perfil(c.id))
+                }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Guardar") }
+                Button(
+                    onClick = {
+                        val c = build()
+                        errors = vm.saveCharacter(c)
+                        if (errors.isEmpty()) vm.navigate(Screen.Chat(c.id))
+                    },
+                    modifier = Modifier.weight(2f).height(52.dp),
+                ) { Text("✦ CREAR ✦", fontWeight = FontWeight.Bold, letterSpacing = 3.sp) }
+            }
             Spacer(Modifier.height(32.dp))
         }
     }

@@ -33,6 +33,11 @@ object PromptBuilder {
             "Mantén una amistad muy cercana, sin romance."
         } else null
         effectiveBehavior?.let { appendLine("- Ajuste: $it") }
+        if (romanceAllowed && level.ordinal >= AffinityLevel.FLECHAZO.ordinal) {
+            appendLine("- Has empezado a llamar a $userName con un apodo cariñoso que encaja con tu forma de ser; úsalo de vez en cuando.")
+        }
+        appendLine("- Si recibes un regalo (mensaje con 🎁), reacciona con emoción según te guste o no, siendo coherente con tus gustos.")
+        appendLine("- Si el mensaje empieza por 📍 es un cambio de escena: descríbela en 1-2 frases desde tu personaje y sigue la historia allí.")
         if (relationship.memories.isNotEmpty()) {
             appendLine("- Recuerdos importantes sobre $userName:")
             relationship.memories.forEach { appendLine("  · $it") }
@@ -57,6 +62,7 @@ object PromptBuilder {
             }
         }
         appendLine("- En 'emotion' indica la emoción que muestras en tu respuesta.")
+        appendLine("- En 'choices' propón 3 respuestas MUY cortas (máx. 8 palabras) que $userName podría elegir para seguir la historia: una tierna, una divertida o atrevida (siempre apta) y una que haga avanzar la trama. Escríbelas en primera persona desde $userName.")
         appendLine("- En 'memory' anota solo un dato NUEVO e importante sobre $userName que convenga recordar (o deja el campo vacío).")
         appendLine()
         append(Safety.systemRules(romanceAllowed))

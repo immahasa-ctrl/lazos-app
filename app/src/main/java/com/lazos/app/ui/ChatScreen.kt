@@ -7,6 +7,18 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import com.lazos.core.Gifts
+import com.lazos.core.Rewards
+import com.lazos.core.Scenes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,6 +88,8 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
     var menu by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showGifts by remember { mutableStateOf(false) }
+    var showScenes by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val listening by vm.voice.listening.collectAsState()
@@ -119,7 +133,11 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+        Column(
+            Modifier.padding(pad).fillMaxSize().imePadding().background(
+                Brush.verticalGradient(listOf(Color(c.appearance.backgroundColor).copy(alpha = 0.10f), MaterialTheme.colorScheme.background))
+            )
+        ) {
             AffinityBar(rel, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             if (!callUnlocked) {
                 Text(
@@ -133,6 +151,16 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
             ) {
                 itemsIndexed(state.chat) { _, m ->
                     val mine = m.role == Role.USUARIO
+                    val special = mine && (m.text.startsWith("🎁") || m.text.startsWith("📍"))
+                    if (special) {
+                        Text(
+                            m.text.removePrefix("📍 (").removeSuffix(")").substringBefore(" Describe brevemente"),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            textAlign = TextAlign.Center,
+                        )
+                        return@itemsIndexed
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -166,10 +194,28 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
             state.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             }
+            // Decisiones sugeridas por la IA.
+            val choices = state.chat.lastOrNull()?.takeIf { it.role == Role.PERSONAJE }?.choices.orEmpty()
+            if (choices.isNotEmpty() && !state.thinking) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(choices) { ch ->
+                        SuggestionChip(
+                            onClick = { vm.send(c.id, ch, ConversationMode.CHAT) },
+                            label = { Text(ch, maxLines = 1) },
+                            icon = { Text("✦", color = MaterialTheme.colorScheme.secondary) },
+                        )
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp).navigationBarsPadding(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = { showGifts = true }) { Icon(Icons.Filled.CardGiftcard, "Regalo", tint = MaterialTheme.colorScheme.secondary) }
+                IconButton(onClick = { showScenes = true }) { Icon(Icons.Filled.Place, "Escena", tint = MaterialTheme.colorScheme.secondary) }
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         vm.voice.listen { text -> if (text.isNotBlank()) input = text }
@@ -188,6 +234,66 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
         }
     }
 
+    if (showGifts) {
+        val remaining = Gifts.remainingToday(rel)
+        AlertDialog(
+            onDismissRequest = { showGifts = false },
+            title = { Text("🎁 Hacer un regalo") },
+            text = {
+                Column {
+                    Text("Gratis · te quedan $remaining hoy. Si es algo que le encanta, ¡sube mucho más!", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.size(8.dp))
+                    Gifts.all.forEach { g ->
+                        val unlocked = rel.level.ordinal >= g.minLevel.ordinal
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = unlocked && remaining > 0) { showGifts = false; vm.giveGift(c.id, g) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (unlocked) g.emoji else "🔒", modifier = Modifier.width(32.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(g.name, color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+                                if (!unlocked) Text("Nivel «${g.minLevel.title}»", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            }
+                            Text("💗 +${g.basePoints}", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showGifts = false }) { Text("Cerrar") } },
+        )
+    }
+    if (showScenes) {
+        AlertDialog(
+            onDismissRequest = { showScenes = false },
+            title = { Text("📍 Cambiar de escena") },
+            text = {
+                Column {
+                    Scenes.all.forEach { sc ->
+                        val unlocked = rel.level.ordinal >= sc.minLevel.ordinal
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = unlocked && !state.thinking) { showScenes = false; vm.changeScene(c.id, sc) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (unlocked) sc.emoji else "🔒", modifier = Modifier.width(32.dp))
+                            Column {
+                                Text(sc.title, color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+                                Text(
+                                    if (unlocked) sc.description else "Se desbloquea en «${sc.minLevel.title}»",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showScenes = false }) { Text("Cerrar") } },
+        )
+    }
+
     state.levelUp?.let { lvl ->
         AlertDialog(
             onDismissRequest = { vm.dismissLevelUp() },
@@ -195,7 +301,9 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
             text = {
                 Column {
                     Text("Tu relación con ${c.name} ha subido a «${lvl.title}».")
-                    if (lvl == AffinityEngine.CALL_UNLOCK_LEVEL) Text("📹 ¡Ya podéis hacer videollamadas!")
+                    Spacer(Modifier.size(8.dp))
+                    Text("Has desbloqueado:", fontWeight = FontWeight.SemiBold)
+                    Rewards.forLevel(lvl).forEach { Text("• $it") }
                 }
             },
             confirmButton = { TextButton({ vm.dismissLevelUp() }) { Text("¡Genial!") } },

@@ -70,6 +70,8 @@ data class ChatMessage(
     val emotion: Emotion = Emotion.NEUTRAL,
     val affinityDelta: Int = 0,
     val timestamp: Long = System.currentTimeMillis(),
+    /** Opciones de respuesta sugeridas (historias con decisiones). */
+    val choices: List<String> = emptyList(),
 )
 
 /** Estado de la relación entre la persona usuaria y un personaje. */
@@ -81,6 +83,10 @@ data class Relationship(
     val callsMade: Int = 0,
     val memories: List<String> = emptyList(),
     val lastInteraction: Long = 0,
+    val giftsGiven: Int = 0,
+    /** Regalos dados hoy (máximo diario, para que el vínculo no se "compre"). */
+    val giftsToday: Int = 0,
+    val giftDay: Long = 0,
 ) {
     val level: AffinityLevel get() = AffinityLevel.forPoints(points)
 }
@@ -97,4 +103,6 @@ data class AiReply(
     val affinityDelta: Int = 0,
     /** Dato importante que el personaje debe recordar (opcional). */
     val memory: String? = null,
+    /** 2-3 respuestas que la persona puede elegir para seguir la historia. */
+    val choices: List<String> = emptyList(),
 )

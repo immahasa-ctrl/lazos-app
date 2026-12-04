@@ -38,7 +38,9 @@ import kotlinx.coroutines.withContext
 /** Pantallas de la app. */
 sealed interface Screen {
     data object Inicio : Screen
+    data object Chats : Screen
     data object Ajustes : Screen
+    data class Perfil(val characterId: String) : Screen
     data class Creador(val editId: String? = null) : Screen
     data class Chat(val characterId: String) : Screen
     data class Llamada(val characterId: String) : Screen
@@ -93,7 +95,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         val s = _state.value.screen
-        navigate(if (s is Screen.Llamada) Screen.Chat(s.characterId) else Screen.Inicio)
+        navigate(
+            when (s) {
+                is Screen.Llamada -> Screen.Chat(s.characterId)
+                is Screen.Chat -> Screen.Perfil(s.characterId)
+                else -> Screen.Inicio
+            }
+        )
     }
 
     // ---------- Ajustes ----------
@@ -289,7 +297,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val newRel = AffinityEngine.applyReply(rel, reply, romance)
             val delta = newRel.points - rel.points
-            val botMsg = ChatMessage(Role.PERSONAJE, reply.text, reply.emotion, delta)
+            val botMsg = ChatMessage(Role.PERSONAJE, reply.text, reply.emotion, delta, choices = reply.choices)
             val newChat = _state.value.chat + botMsg
             val rels = _state.value.relationships + (characterId to newRel)
             withContext(Dispatchers.IO) {
@@ -311,6 +319,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 onSpoken?.invoke()
             }
         }
+    }
+
+    /** Último mensaje de cada conversación (para la pantalla de chats). */
+    fun lastMessage(characterId: String): ChatMessage? = store.loadChat(characterId).lastOrNull()
+
+    /** Da un regalo gratuito (máximo diario) y deja que el personaje reaccione. */
+    fun giveGift(characterId: String, gift: com.lazos.core.Gift) {
+        val c = character(characterId) ?: return
+        val rel = relationship(characterId)
+        val newRel = com.lazos.core.Gifts.give(rel, gift, c, romanceAllowed(c))
+        if (newRel == null) {
+            _state.update { it.copy(error = "Ya has dado ${com.lazos.core.Gifts.DAILY_LIMIT} regalos hoy. ¡Vuelve mañana!") }
+            return
+        }
+        val rels = _state.value.relationships + (characterId to newRel)
+        store.saveRelationships(rels)
+        _state.update {
+            it.copy(
+                relationships = rels,
+                levelUp = if (newRel.level.ordinal > rel.level.ordinal) newRel.level else it.levelUp,
+            )
+        }
+        val loved = if (com.lazos.core.Gifts.isLoved(gift, c)) " (¡es algo que le encanta!)" else ""
+        send(characterId, "🎁 Te regalo: ${gift.name} ${gift.emoji}$loved", ConversationMode.CHAT)
+    }
+
+    fun changeScene(characterId: String, scene: com.lazos.core.Scene) {
+        send(characterId, com.lazos.core.Scenes.prompt(scene), ConversationMode.CHAT)
     }
 
     fun speakMessage(characterId: String, msg: ChatMessage) {

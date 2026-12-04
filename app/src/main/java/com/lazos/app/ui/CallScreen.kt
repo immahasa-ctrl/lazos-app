@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -126,6 +129,10 @@ fun CallScreen(vm: AppViewModel, state: UiState, c: Character) {
             mouthOpen = if (speaking) mouth else 0f,
             speaking = speaking,
         )
+        val rel = state.relationships[c.id]
+        if (rel != null && rel.level.ordinal >= com.lazos.core.AffinityLevel.CONFIDENTES.ordinal) {
+            FloatingHearts(Modifier.fillMaxSize())
+        }
         // Cabecera con nombre y duración.
         Column(
             Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),
@@ -172,6 +179,31 @@ fun CallScreen(vm: AppViewModel, state: UiState, c: Character) {
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE53935)),
                 ) { Icon(Icons.Filled.CallEnd, "Colgar", tint = Color.White) }
             }
+        }
+    }
+}
+
+/** Recompensa de nivel «Confidentes»: corazones que suben por la pantalla durante la llamada. */
+@Composable
+private fun FloatingHearts(modifier: Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "corazones")
+    val progress by t.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(6000, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "p",
+    )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val w = maxWidth
+        val h = maxHeight
+        for (i in 0 until 7) {
+            val phase = (progress + i / 7f) % 1f
+            val x = w * ((i * 0.37f + 0.08f) % 0.9f)
+            val y = h * (1f - phase)
+            Text(
+                if (i % 2 == 0) "💗" else "💕",
+                modifier = Modifier.offset(x = x, y = y).graphicsLayer { alpha = (1f - phase) * 0.8f },
+                style = MaterialTheme.typography.headlineSmall,
+            )
         }
     }
 }

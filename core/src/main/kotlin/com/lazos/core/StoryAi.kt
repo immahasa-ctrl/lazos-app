@@ -1,6 +1,7 @@
 package com.lazos.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -41,7 +42,7 @@ object ReplyParser {
     const val JSON_INSTRUCTIONS =
         "Responde ÚNICAMENTE con un objeto JSON válido, sin texto antes ni después, con esta forma exacta: " +
             "{\"text\": \"tu respuesta\", \"emotion\": \"NEUTRAL|ALEGRE|TIMIDA|ENAMORADA|TRISTE|ENFADADA|SORPRENDIDA|PENSATIVA\", " +
-            "\"affinityDelta\": 0, \"memory\": \"\"}"
+            "\"affinityDelta\": 0, \"memory\": \"\", \"choices\": [\"opción 1\", \"opción 2\", \"opción 3\"]}"
 
     /** Convierte el texto devuelto en un [AiReply]; si no es JSON, usa el texto tal cual. */
     fun parse(raw: String): AiReply {
@@ -58,6 +59,9 @@ object ReplyParser {
                         emotion = obj["emotion"]?.jsonPrimitive?.contentOrNull.toEmotion(),
                         affinityDelta = obj["affinityDelta"]?.jsonPrimitive?.intOrNull ?: 0,
                         memory = obj["memory"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                        choices = (obj["choices"] as? JsonArray)
+                            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { c -> c.isNotEmpty() } }
+                            ?.take(3).orEmpty(),
                     )
                 }
             }

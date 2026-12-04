@@ -3,6 +3,19 @@
 package com.lazos.app.ui
 
 import androidx.activity.compose.BackHandler
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -75,16 +88,21 @@ import com.lazos.core.Relationship
 import com.lazos.core.Safety
 import java.util.Calendar
 
-private val Rosa = Color(0xFFE85D8E)
-private val Lila = Color(0xFF8E6CEF)
+val Rosa = Color(0xFFE85D8E)
+val Lila = Color(0xFF8E6CEF)
 
 @Composable
 fun LazosTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) {
-        darkColorScheme(primary = Color(0xFFFF8FB8), secondary = Color(0xFFB9A3FF))
-    } else {
-        lightColorScheme(primary = Rosa, secondary = Lila, background = Color(0xFFFFF7FA), surface = Color(0xFFFFF7FA))
-    }
+    // Tema oscuro elegante (morado muy oscuro, rosa y detalles dorados).
+    val colors = darkColorScheme(
+        primary = Color(0xFFFF6FA3), onPrimary = Color.White,
+        secondary = Color(0xFFE8C77A), onSecondary = Color(0xFF1A1208),
+        secondaryContainer = Color(0xFF3A2A3F), onSecondaryContainer = Color(0xFFF5E9F2),
+        background = Color(0xFF130F18), onBackground = Color(0xFFF3ECF4),
+        surface = Color(0xFF1C1622), onSurface = Color(0xFFF3ECF4),
+        surfaceVariant = Color(0xFF2A2230), onSurfaceVariant = Color(0xFFCFC2D4),
+        outline = Color(0xFF6E6075),
+    )
     MaterialTheme(colorScheme = colors, content = content)
 }
 
@@ -101,6 +119,8 @@ fun LazosRoot(vm: AppViewModel = viewModel()) {
 
     when (val s = state.screen) {
         Screen.Inicio -> HomeScreen(vm, state.characters, state.relationships)
+        Screen.Chats -> ChatsScreen(vm, state.characters, state.relationships)
+        is Screen.Perfil -> vm.character(s.characterId)?.let { ProfileScreen(vm, state, it) }
         Screen.Ajustes -> SettingsScreen(vm, state.settings)
         is Screen.Creador -> CreatorScreen(vm, s.editId?.let { vm.character(it) })
         is Screen.Chat -> vm.character(s.characterId)?.let { ChatScreen(vm, state, it) }
@@ -157,62 +177,145 @@ private fun Onboarding(onDone: (String, Int) -> Unit) {
 // ---------------- Inicio ----------------
 
 @Composable
+fun LazosBottomBar(vm: AppViewModel, current: Screen) {
+    NavigationBar {
+        NavigationBarItem(current == Screen.Inicio, { vm.navigate(Screen.Inicio) }, { Icon(Icons.Filled.Explore, null) }, label = { Text("Descubrir") })
+        NavigationBarItem(current == Screen.Chats, { vm.navigate(Screen.Chats) }, { Icon(Icons.Filled.ChatBubble, null) }, label = { Text("Chats") })
+        NavigationBarItem(false, { vm.navigate(Screen.Creador()) }, { Icon(Icons.Filled.AddCircle, null) }, label = { Text("Crear") })
+        NavigationBarItem(current == Screen.Ajustes, { vm.navigate(Screen.Ajustes) }, { Icon(Icons.Filled.Person, null) }, label = { Text("Perfil") })
+    }
+}
+
+@Composable
 private fun HomeScreen(vm: AppViewModel, characters: List<Character>, rels: Map<String, Relationship>) {
     var filter by remember { mutableStateOf("Todos") }
     val categories = remember(characters) {
         listOf("Todos", "Mis personajes") + characters.flatMap { it.tags }.distinct().sorted()
     }
     val shown = when (filter) {
-        "Todos" -> characters.sortedByDescending { rels[it.id]?.lastInteraction ?: 0L }
+        "Todos" -> characters
         "Mis personajes" -> characters.filter { !it.isPreset }
         else -> characters.filter { filter in it.tags }
     }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("💞 Lazos", fontWeight = FontWeight.Bold) },
-                actions = { IconButton(onClick = { vm.navigate(Screen.Ajustes) }) { Icon(Icons.Filled.Settings, "Ajustes") } },
-            )
+            TopAppBar(title = {
+                Text(
+                    "💞 Lazos", fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(listOf(Rosa, Lila))),
+                )
+            })
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { vm.navigate(Screen.Creador()) },
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Crear personaje") },
-            )
-        },
+        bottomBar = { LazosBottomBar(vm, Screen.Inicio) },
     ) { pad ->
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = 96.dp)) {
-            item {
-                Text("Elige con quién quieres vivir tu historia", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories) { cat -> FilterChip(filter == cat, { filter = cat }, { Text(cat) }) }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text("¿Con quién vivirás tu próxima historia?", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(categories) { cat -> FilterChip(filter == cat, { filter = cat }, { Text(cat) }) }
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                CreateBanner { vm.navigate(Screen.Creador()) }
             }
             if (shown.isEmpty()) {
-                item { Text("Aún no hay personajes aquí. ¡Crea el tuyo con el botón de abajo, también desde una foto!") }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("Aún no hay personajes aquí. ¡Crea el tuyo, también desde una foto!")
+                }
             }
-            items(shown, key = { it.id }) { c ->
-                CharacterCard(c, rels[c.id] ?: Relationship(c.id)) { vm.navigate(Screen.Chat(c.id)) }
-                Spacer(Modifier.height(12.dp))
+            gridItems(shown, key = { it.id }) { c ->
+                CharacterCard(c, rels[c.id] ?: Relationship(c.id)) { vm.navigate(Screen.Perfil(c.id)) }
             }
         }
     }
 }
 
 @Composable
-private fun CharacterCard(c: Character, rel: Relationship, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(20.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CharacterPortrait(c, Emotion.ALEGRE, Modifier.size(84.dp).clip(CircleShape), animated = false)
-            Spacer(Modifier.width(12.dp))
+private fun CreateBanner(onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(Rosa, Lila))).clickable(onClick = onClick).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${c.name}, ${c.age}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(c.tagline, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                Spacer(Modifier.height(6.dp))
-                AffinityBar(rel)
+                Text("Crea tu propio personaje", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Desde cero o a partir de una foto 📷", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Filled.AddCircle, null, tint = Color.White, modifier = Modifier.size(36.dp))
+        }
+    }
+}
+
+@Composable
+private fun CharacterCard(c: Character, rel: Relationship, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
+    ) {
+        CharacterPortrait(c, Emotion.ALEGRE, Modifier.fillMaxSize(), animated = false)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))
+            )
+        )
+        Text(
+            "${rel.level.emoji} ${rel.level.title}",
+            color = Color.White, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(alpha = 0.4f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            Text("${c.name}, ${c.age}", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(c.tagline, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            if (c.tags.isNotEmpty()) {
+                Text(c.tags.take(2).joinToString(" · "), color = Color(0xFFFFB3CF), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+// ---------------- Chats ----------------
+
+@Composable
+private fun ChatsScreen(vm: AppViewModel, characters: List<Character>, rels: Map<String, Relationship>) {
+    val active = characters.filter { (rels[it.id]?.messagesExchanged ?: 0) > 0 }
+        .sortedByDescending { rels[it.id]?.lastInteraction ?: 0L }
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Chats", fontWeight = FontWeight.Bold) }) },
+        bottomBar = { LazosBottomBar(vm, Screen.Chats) },
+    ) { pad ->
+        LazyColumn(contentPadding = pad) {
+            if (active.isEmpty()) {
+                item { Text("Todavía no has hablado con nadie. ¡Ve a Descubrir y empieza una historia!", Modifier.padding(16.dp)) }
+            }
+            items(active, key = { it.id }) { c ->
+                val rel = rels[c.id] ?: Relationship(c.id)
+                val last = remember(rel.lastInteraction) { vm.lastMessage(c.id) }
+                Row(
+                    Modifier.fillMaxWidth().clickable { vm.navigate(Screen.Chat(c.id)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CharacterPortrait(c, last?.emotion ?: Emotion.NEUTRAL, Modifier.size(56.dp).clip(CircleShape), animated = false)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(c.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(
+                                DateUtils.getRelativeTimeSpanString(rel.lastInteraction).toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Text(last?.text.orEmpty(), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        Text("${rel.level.emoji} ${rel.level.title}", style = MaterialTheme.typography.labelSmall, color = Rosa)
+                    }
+                }
             }
         }
     }
@@ -244,11 +347,9 @@ private fun SettingsScreen(vm: AppViewModel, s: Settings) {
     var confirmReset by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Ajustes") },
-                navigationIcon = { IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
-            )
+            TopAppBar(title = { Text("Perfil y ajustes", fontWeight = FontWeight.Bold) })
         },
+        bottomBar = { LazosBottomBar(vm, Screen.Ajustes) },
     ) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             OutlinedTextField(s.userName, { v -> vm.updateSettings { it.copy(userName = v.take(30)) } }, label = { Text("Tu nombre") }, modifier = Modifier.fillMaxWidth())
