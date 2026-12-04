@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -157,6 +158,15 @@ private fun Onboarding(onDone: (String, Int) -> Unit) {
 
 @Composable
 private fun HomeScreen(vm: AppViewModel, characters: List<Character>, rels: Map<String, Relationship>) {
+    var filter by remember { mutableStateOf("Todos") }
+    val categories = remember(characters) {
+        listOf("Todos", "Mis personajes") + characters.flatMap { it.tags }.distinct().sorted()
+    }
+    val shown = when (filter) {
+        "Todos" -> characters.sortedByDescending { rels[it.id]?.lastInteraction ?: 0L }
+        "Mis personajes" -> characters.filter { !it.isPreset }
+        else -> characters.filter { filter in it.tags }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -175,9 +185,16 @@ private fun HomeScreen(vm: AppViewModel, characters: List<Character>, rels: Map<
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = 96.dp)) {
             item {
                 Text("Elige con quién quieres vivir tu historia", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categories) { cat -> FilterChip(filter == cat, { filter = cat }, { Text(cat) }) }
+                }
                 Spacer(Modifier.height(12.dp))
             }
-            items(characters, key = { it.id }) { c ->
+            if (shown.isEmpty()) {
+                item { Text("Aún no hay personajes aquí. ¡Crea el tuyo con el botón de abajo, también desde una foto!") }
+            }
+            items(shown, key = { it.id }) { c ->
                 CharacterCard(c, rels[c.id] ?: Relationship(c.id)) { vm.navigate(Screen.Chat(c.id)) }
                 Spacer(Modifier.height(12.dp))
             }
@@ -189,7 +206,7 @@ private fun HomeScreen(vm: AppViewModel, characters: List<Character>, rels: Map<
 private fun CharacterCard(c: Character, rel: Relationship, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.appearance, Emotion.ALEGRE, Modifier.size(84.dp).clip(CircleShape), animated = false)
+            CharacterPortrait(c, Emotion.ALEGRE, Modifier.size(84.dp).clip(CircleShape), animated = false)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("${c.name}, ${c.age}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

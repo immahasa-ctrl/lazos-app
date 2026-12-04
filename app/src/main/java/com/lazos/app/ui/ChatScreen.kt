@@ -95,7 +95,7 @@ fun ChatScreen(vm: AppViewModel, state: UiState, c: Character) {
                 navigationIcon = { IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(c.appearance, state.currentEmotion, Modifier.size(40.dp).clip(CircleShape), animated = false)
+                        CharacterPortrait(c, state.currentEmotion, Modifier.size(40.dp).clip(CircleShape), animated = false)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(c.name, fontWeight = FontWeight.Bold)

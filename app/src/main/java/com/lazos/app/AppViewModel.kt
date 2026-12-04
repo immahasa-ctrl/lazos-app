@@ -1,6 +1,9 @@
 package com.lazos.app
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lazos.app.data.EngineType
@@ -52,6 +55,10 @@ data class UiState(
     val error: String? = null,
     /** Aviso temporal, p. ej. "¡Habéis subido a Amigos!". */
     val levelUp: AffinityLevel? = null,
+    /** Crear personaje desde foto: análisis en curso, resultado y error. */
+    val photoBusy: Boolean = false,
+    val photoDraft: Character? = null,
+    val photoError: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -130,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val custom = _state.value.characters.filter { !it.isPreset && it.id != id }
         store.saveCustomCharacters(custom)
         store.deleteChat(id)
+        character(id)?.photoPath?.let { java.io.File(it).delete() }
         val rels = _state.value.relationships - id
         store.saveRelationships(rels)
         _state.update { it.copy(characters = Presets.characters + custom, relationships = rels, screen = Screen.Inicio) }
@@ -141,6 +149,100 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.saveRelationships(rels)
         _state.update { it.copy(relationships = rels) }
         openChat(id)
+    }
+
+    // ---------- Personaje desde foto ----------
+
+    /**
+     * Copia la foto elegida (reducida) a la memoria privada de la app y pide a la IA una ficha
+     * de personaje inspirada en ella. Con el motor sin conexión solo se toman los colores de la foto.
+     */
+    fun createFromPhoto(uri: Uri) {
+        _state.update { it.copy(photoBusy = true, photoError = null, photoDraft = null) }
+        viewModelScope.launch {
+            try {
+                val (path, jpeg, bitmap) = withContext(Dispatchers.IO) { savePhoto(uri) }
+                val s = _state.value.settings
+                val draft = if (s.engine == EngineType.SIN_CONEXION) {
+                    com.lazos.core.PhotoCharacter.Draft(offlineDraft(bitmap, path))
+                } else {
+                    engine(s).characterFromPhoto(jpeg, path)
+                }
+                bitmap.recycle()
+                if (draft.character == null) {
+                    java.io.File(path).delete()
+                    _state.update { it.copy(photoBusy = false, photoError = draft.refusal) }
+                } else {
+                    val note = if (s.engine == EngineType.SIN_CONEXION)
+                        "Modo sin conexión: he tomado los colores de la foto. Para que la IA invente toda la ficha, activa «IA gratuita › Google Gemini» en Ajustes."
+                    else null
+                    _state.update { it.copy(photoBusy = false, photoDraft = draft.character, photoError = note) }
+                }
+            } catch (e: StoryAiException) {
+                _state.update { it.copy(photoBusy = false, photoError = e.message) }
+            } catch (e: Exception) {
+                _state.update { it.copy(photoBusy = false, photoError = "No se pudo leer la foto.") }
+            }
+        }
+    }
+
+    fun consumePhotoDraft() = _state.update { it.copy(photoDraft = null) }
+    fun dismissPhotoError() = _state.update { it.copy(photoError = null) }
+
+    private fun savePhoto(uri: Uri): Triple<String, ByteArray, Bitmap> {
+        val app = getApplication<Application>()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        app.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_PHOTO) sample *= 2
+        val decoded = app.contentResolver.openInputStream(uri)!!.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: error("foto no válida")
+        val scale = MAX_PHOTO.toFloat() / maxOf(decoded.width, decoded.height)
+        val bitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+                .also { if (it != decoded) decoded.recycle() }
+        } else decoded
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        val bytes = out.toByteArray()
+        val dir = java.io.File(app.filesDir, "fotos").apply { mkdirs() }
+        val file = java.io.File(dir, java.util.UUID.randomUUID().toString() + ".jpg")
+        file.writeBytes(bytes)
+        return Triple(file.absolutePath, bytes, bitmap)
+    }
+
+    /** Ficha básica sin IA: colores tomados de la foto (zona de la cara, el pelo y la ropa). */
+    private fun offlineDraft(b: Bitmap, path: String): Character {
+        fun avg(fx: Float, fy: Float): Long {
+            val cx = (b.width * fx).toInt(); val cy = (b.height * fy).toInt()
+            val r = maxOf(2, b.width / 40)
+            var rs = 0L; var gs = 0L; var bs = 0L; var n = 0
+            for (x in (cx - r)..(cx + r)) for (y in (cy - r)..(cy + r)) {
+                if (x !in 0 until b.width || y !in 0 until b.height) continue
+                val p = b.getPixel(x, y)
+                rs += (p shr 16) and 0xFF; gs += (p shr 8) and 0xFF; bs += p and 0xFF; n++
+            }
+            if (n == 0) return 0xFF888888
+            return 0xFF000000 or ((rs / n) shl 16) or ((gs / n) shl 8) or (bs / n)
+        }
+        return Character(
+            name = "",
+            age = 25,
+            gender = "",
+            tagline = "",
+            personality = "",
+            backstory = "",
+            scenario = "",
+            greeting = "",
+            appearance = com.lazos.core.Appearance(
+                skinColor = avg(0.5f, 0.3f),
+                hairColor = avg(0.5f, 0.08f),
+                outfitColor = avg(0.5f, 0.75f),
+                hairStyle = com.lazos.core.HairStyle.LARGO,
+            ),
+            photoPath = path,
+        )
     }
 
     // ---------- Chat ----------
@@ -224,6 +326,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.saveRelationships(rels)
         _state.update { it.copy(relationships = rels) }
         navigate(Screen.Chat(characterId))
+    }
+
+    companion object {
+        private const val MAX_PHOTO = 768
     }
 
     override fun onCleared() {

@@ -6,6 +6,8 @@ import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.errors.RateLimitException
+import com.anthropic.models.messages.Base64ImageSource
+import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.JsonOutputFormat
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
@@ -73,6 +75,35 @@ class ClaudeStoryAi(
         val raw = response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
         ReplyParser.parse(raw)
     }
+
+    override suspend fun characterFromPhoto(jpeg: ByteArray, photoPath: String?): PhotoCharacter.Draft =
+        withContext(Dispatchers.IO) {
+            val image = Base64ImageSource.builder()
+                .data(java.util.Base64.getEncoder().encodeToString(jpeg))
+                .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
+                .build()
+            val params = MessageCreateParams.builder()
+                .model(model)
+                .maxTokens(8000L)
+                .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
+                .addUserMessageOfContentBlockParams(
+                    listOf(ContentBlockParam.ofImage(image), ContentBlockParam.ofText(PhotoCharacter.PROMPT))
+                )
+                .build()
+            val response = try {
+                client.messages().create(params)
+            } catch (e: UnauthorizedException) {
+                throw StoryAiException("La clave de API de Claude no es válida.", e)
+            } catch (e: AnthropicServiceException) {
+                throw StoryAiException("Error del servicio de IA (${e.statusCode()}).", e)
+            } catch (e: Exception) {
+                throw StoryAiException("No se pudo conectar con la IA. Revisa tu conexión.", e)
+            }
+            if (response.stopReason().orElse(null) == StopReason.REFUSAL) {
+                return@withContext PhotoCharacter.Draft(null, "Esta foto no se puede usar para crear un personaje.")
+            }
+            PhotoCharacter.parse(response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString(""), photoPath)
+        }
 
     private fun replySchema(): JsonOutputFormat.Schema =
         JsonOutputFormat.Schema.builder()

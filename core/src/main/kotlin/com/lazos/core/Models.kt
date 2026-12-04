@@ -54,6 +54,10 @@ data class Character(
     val voice: VoiceSettings = VoiceSettings(),
     val romanceEnabled: Boolean = true,
     val isPreset: Boolean = false,
+    /** Foto propia del personaje (ruta privada en el móvil). Si existe, se muestra en lugar del avatar dibujado. */
+    val photoPath: String? = null,
+    /** Categorías para filtrar en la pantalla de inicio (Romance, Aventura, Misterio…). */
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable

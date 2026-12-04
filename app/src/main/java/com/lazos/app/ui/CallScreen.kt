@@ -120,18 +120,24 @@ fun CallScreen(vm: AppViewModel, state: UiState, c: Character) {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Avatar(
-            c.appearance, state.currentEmotion,
+        CharacterPortrait(
+            c, state.currentEmotion,
             Modifier.fillMaxSize(),
             mouthOpen = if (speaking) mouth else 0f,
+            speaking = speaking,
         )
         // Cabecera con nombre y duración.
         Column(
             Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(c.name, color = Color.Black, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Color.DarkGray)
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(c.name, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Color.White.copy(alpha = 0.85f))
+            }
         }
         // Subtítulos, estado y botones.
         Column(

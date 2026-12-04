@@ -25,6 +25,10 @@ data class TurnRequest(
 interface StoryAi {
     val displayName: String
     suspend fun reply(request: TurnRequest): AiReply
+
+    /** Analiza una foto (JPEG) y propone un personaje ficticio inspirado en ella. */
+    suspend fun characterFromPhoto(jpeg: ByteArray, photoPath: String?): PhotoCharacter.Draft =
+        throw StoryAiException("Este motor de IA no puede ver fotos. Elige «IA gratuita › Google Gemini» o Claude en Ajustes.")
 }
 
 class StoryAiException(message: String, cause: Throwable? = null) : Exception(message, cause)

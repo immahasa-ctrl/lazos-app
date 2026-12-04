@@ -2,7 +2,17 @@
 
 package com.lazos.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +102,34 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
     var romance by remember { mutableStateOf(editing?.romanceEnabled ?: true) }
     var preview by remember { mutableStateOf(Emotion.ALEGRE) }
     var errors by remember { mutableStateOf(emptyList<String>()) }
+    var photoPath by remember { mutableStateOf(editing?.photoPath) }
+    var askConsent by remember { mutableStateOf(false) }
+    var consent by remember { mutableStateOf(false) }
+    val ui by vm.state.collectAsState()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.createFromPhoto(uri)
+    }
+
+    // Cuando la IA termina de analizar la foto, rellena la ficha.
+    LaunchedEffect(ui.photoDraft) {
+        val d = ui.photoDraft ?: return@LaunchedEffect
+        if (d.name.isNotBlank()) name = d.name
+        age = d.age.toString()
+        if (d.gender.isNotBlank()) gender = d.gender
+        if (d.tagline.isNotBlank()) tagline = d.tagline
+        if (d.personality.isNotBlank()) personality = d.personality
+        if (d.backstory.isNotBlank()) backstory = d.backstory
+        if (d.scenario.isNotBlank()) scenario = d.scenario
+        if (d.greeting.isNotBlank()) greeting = d.greeting
+        if (d.speakingStyle.isNotBlank()) style = d.speakingStyle
+        if (d.likes.isNotEmpty()) likes = d.likes.joinToString(", ")
+        if (d.dislikes.isNotEmpty()) dislikes = d.dislikes.joinToString(", ")
+        look = d.appearance
+        voice = voice.copy(pitch = d.voice.pitch)
+        photoPath = d.photoPath
+        vm.consumePhotoDraft()
+    }
 
     fun build() = Character(
         id = editing?.id ?: java.util.UUID.randomUUID().toString(),
@@ -109,6 +147,8 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
         appearance = look,
         voice = voice,
         romanceEnabled = romance,
+        photoPath = photoPath,
+        tags = editing?.tags ?: emptyList(),
     )
 
     Scaffold(
@@ -130,9 +170,31 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+            // Crear desde una foto.
+            Button(
+                onClick = { if (consent) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else askConsent = true },
+                enabled = !ui.photoBusy,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            ) {
+                Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.size(8.dp))
+                Text(if (ui.photoBusy) "Analizando la foto…" else "Crear desde una foto")
+            }
+            if (ui.photoBusy) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            ui.photoError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+
             // Vista previa.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Avatar(look, preview, Modifier.size(180.dp).clip(RoundedCornerShape(24.dp)))
+                CharacterPortrait(build().copy(name = name.ifBlank { "?" }), preview, Modifier.size(180.dp).clip(RoundedCornerShape(24.dp)))
+            }
+            if (photoPath != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Usar la foto como imagen (si no, avatar dibujado)", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { photoPath = null }) { Text("Quitar foto") }
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Emotion.entries.forEach { e ->
@@ -197,6 +259,31 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
                 vm.voice.speak(greeting.ifBlank { "Hola, así sonará mi voz." }, voice)
             }) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, null); Spacer(Modifier.size(6.dp)); Text("Probar voz")
+            }
+
+            if (askConsent) {
+                AlertDialog(
+                    onDismissRequest = { askConsent = false },
+                    title = { Text("Antes de usar una foto") },
+                    text = {
+                        Column {
+                            Text("La IA creará un personaje ficticio inspirado en la foto. Solo usa fotos tuyas, de alguien que te haya dado permiso, o imágenes creadas por ti o por IA.")
+                            Spacer(Modifier.height(6.dp))
+                            Text("No se permiten fotos de menores ni de personas famosas. La foto se guarda solo en tu móvil.", style = MaterialTheme.typography.bodySmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(consent, { consent = it })
+                                Text("Confirmo que tengo permiso para usar la foto")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = consent, onClick = {
+                            askConsent = false
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Text("Elegir foto") }
+                    },
+                    dismissButton = { TextButton({ askConsent = false }) { Text("Cancelar") } },
+                )
             }
 
             errors.forEach { Text("• $it", color = MaterialTheme.colorScheme.error) }

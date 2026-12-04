@@ -43,6 +43,37 @@ class OpenAiCompatibleStoryAi(
             })
         }
 
+        ReplyParser.parse(post(body))
+    }
+
+    override suspend fun characterFromPhoto(jpeg: ByteArray, photoPath: String?): PhotoCharacter.Draft =
+        withContext(Dispatchers.IO) {
+            val dataUrl = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(jpeg)
+            val body = buildJsonObject {
+                put("model", model)
+                put("max_tokens", 1500)
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", buildJsonArray {
+                            add(buildJsonObject { put("type", "text"); put("text", PhotoCharacter.PROMPT) })
+                            add(buildJsonObject {
+                                put("type", "image_url")
+                                put("image_url", buildJsonObject { put("url", dataUrl) })
+                            })
+                        })
+                    })
+                })
+            }
+            val raw = try {
+                post(body)
+            } catch (e: StoryAiException) {
+                throw StoryAiException(e.message + " Puede que este modelo no acepte fotos: prueba con Google Gemini.", e)
+            }
+            PhotoCharacter.parse(raw, photoPath)
+        }
+
+    private fun post(body: JsonObject): String {
         val url = URL(baseUrl.trimEnd('/') + "/chat/completions")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -62,11 +93,10 @@ class OpenAiCompatibleStoryAi(
                 code == 429 -> throw StoryAiException("Has superado el límite gratuito. Espera un poco.")
                 code !in 200..299 -> throw StoryAiException("Error del servicio de IA ($code).")
             }
-            val content = json.parseToJsonElement(text).jsonObject["choices"]?.jsonArray
+            return json.parseToJsonElement(text).jsonObject["choices"]?.jsonArray
                 ?.firstOrNull()?.jsonObject?.get("message")?.jsonObject?.get("content")
                 ?.jsonPrimitive?.contentOrNull
                 ?: throw StoryAiException("Respuesta vacía de la IA.")
-            ReplyParser.parse(content)
         } catch (e: StoryAiException) {
             throw e
         } catch (e: Exception) {
