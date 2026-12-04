@@ -17,12 +17,14 @@ animado y creador de personajes.
 
 ## Motores de IA (se eligen en Ajustes)
 
-1. **Sin conexión** (por defecto): respuestas básicas por reglas, sin internet. Sirve para probar todo.
-2. **IA gratuita** (recomendado): conversaciones de verdad usando un plan gratuito con tu propia clave gratuita:
+1. **IA gratis sin clave** (por defecto): conversaciones de verdad nada más instalar, sin registrarse, con el servicio
+   comunitario gratuito Pollinations (aprox. 1 mensaje cada 30 s; la app espera sola). No analiza fotos.
+2. **Sin conexión**: respuestas básicas por reglas, sin internet.
+3. **IA gratuita con clave** (más rápida y con fotos), usando un plan gratuito con tu propia clave gratuita:
    - **Google Gemini**: clave gratis en aistudio.google.com («Get API key»). Modelo por defecto `gemini-2.5-flash` (editable).
    - **Groq**: clave gratis en console.groq.com. Modelo `llama-3.3-70b-versatile`.
    - **Ollama** en tu ordenador: totalmente gratis y privado (`ollama pull llama3.2`, y pon la IP de tu PC).
-3. **Claude** (opcional, de pago por uso con tu clave de Anthropic): la mejor calidad. Usa el SDK oficial
+4. **Claude** (opcional, de pago por uso con tu clave de Anthropic): la mejor calidad. Usa el SDK oficial
    `anthropic-java` con salida estructurada y el modelo `claude-opus-5-5` (editable).
 
 Los planes gratuitos tienen límites de uso diarios del proveedor; la app no cobra nada.

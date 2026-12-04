@@ -171,7 +171,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (path, jpeg, bitmap) = withContext(Dispatchers.IO) { savePhoto(uri) }
                 val s = _state.value.settings
-                val draft = if (s.engine == EngineType.SIN_CONEXION) {
+                val noVision = s.engine == EngineType.SIN_CONEXION ||
+                    (s.engine == EngineType.GRATUITA && s.freeProvider == com.lazos.core.FreeProvider.SIN_CLAVE)
+                val draft = if (noVision) {
                     com.lazos.core.PhotoCharacter.Draft(offlineDraft(bitmap, path))
                 } else {
                     engine(s).characterFromPhoto(jpeg, path)
@@ -181,8 +183,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     java.io.File(path).delete()
                     _state.update { it.copy(photoBusy = false, photoError = draft.refusal) }
                 } else {
-                    val note = if (s.engine == EngineType.SIN_CONEXION)
-                        "Modo sin conexión: he tomado los colores de la foto. Para que la IA invente toda la ficha, activa «IA gratuita › Google Gemini» en Ajustes."
+                    val note = if (noVision)
+                        "He tomado los colores de la foto y la uso como imagen. Para que la IA invente toda la ficha a partir de la foto, activa Google Gemini (gratis) en Perfil › Motor de IA."
                     else null
                     _state.update { it.copy(photoBusy = false, photoDraft = draft.character, photoError = note) }
                 }

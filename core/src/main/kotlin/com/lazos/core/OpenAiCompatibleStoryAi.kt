@@ -73,7 +73,27 @@ class OpenAiCompatibleStoryAi(
             PhotoCharacter.parse(raw, photoPath)
         }
 
+    /**
+     * Envía la petición. Si el servicio gratuito pide esperar (402/429 con Retry-After, p. ej. el
+     * límite de 1 mensaje cada 30 s de la IA sin clave), espera y lo reintenta solo una vez.
+     */
     private fun post(body: JsonObject): String {
+        repeat(2) { attempt ->
+            try {
+                return postOnce(body)
+            } catch (e: RetryLater) {
+                if (attempt == 1 || e.seconds > MAX_WAIT_SECONDS) {
+                    throw StoryAiException("La IA gratuita está ocupada. Espera unos segundos y vuelve a enviar.", e)
+                }
+                Thread.sleep(e.seconds * 1000L)
+            }
+        }
+        throw StoryAiException("La IA gratuita está ocupada. Espera unos segundos y vuelve a enviar.")
+    }
+
+    private class RetryLater(val seconds: Long) : Exception()
+
+    private fun postOnce(body: JsonObject): String {
         val url = URL(baseUrl.trimEnd('/') + "/chat/completions")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -86,6 +106,10 @@ class OpenAiCompatibleStoryAi(
         try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
+            if (code == 402 || code == 429) {
+                val wait = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull() ?: DEFAULT_WAIT_SECONDS
+                throw RetryLater(wait.coerceIn(1, 120))
+            }
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             when {
@@ -98,6 +122,8 @@ class OpenAiCompatibleStoryAi(
                 ?.jsonPrimitive?.contentOrNull
                 ?: throw StoryAiException("Respuesta vacía de la IA.")
         } catch (e: StoryAiException) {
+            throw e
+        } catch (e: RetryLater) {
             throw e
         } catch (e: Exception) {
             throw StoryAiException("No se pudo conectar con la IA ($baseUrl). Revisa la conexión.", e)
@@ -113,6 +139,8 @@ class OpenAiCompatibleStoryAi(
 
     companion object {
         private const val MAX_HISTORY = 30
+        private const val MAX_WAIT_SECONDS = 45L
+        private const val DEFAULT_WAIT_SECONDS = 30L
     }
 }
 
@@ -124,12 +152,27 @@ enum class FreeProvider(
     val needsKey: Boolean,
     val help: String,
 ) {
+    SIN_CLAVE(
+        "IA gratis sin clave (Pollinations)",
+        "https://text.pollinations.ai/v1",
+        "openai",
+        false,
+        "Funciona al instante, sin registrarte ni pegar ninguna clave. Es un servicio gratuito y comunitario: " +
+            "permite 1 mensaje cada 30 segundos aprox. (la app espera sola si hace falta) y no puede ver fotos. " +
+            "Para respuestas más rápidas y crear personajes desde fotos, usa Google Gemini (también gratis).",
+    ),
     GEMINI(
         "Google Gemini (plan gratuito)",
         "https://generativelanguage.googleapis.com/v1beta/openai",
         "gemini-2.5-flash",
         true,
-        "Crea una clave gratuita en aistudio.google.com (botón «Get API key»).",
+        "Clave gratis en 2 minutos:\n" +
+            "1. Abre aistudio.google.com/apikey en el navegador del móvil.\n" +
+            "2. Entra con tu cuenta de Google (Gmail).\n" +
+            "3. Acepta las condiciones y pulsa «Create API key» (Crear clave de API).\n" +
+            "4. Pulsa el icono de copiar junto a la clave (empieza por «AIza…»).\n" +
+            "5. Vuelve aquí y pégala en «Clave gratuita».\n" +
+            "No pide tarjeta ni cobra nada mientras no actives la facturación.",
     ),
     GROQ(
         "Groq (plan gratuito)",

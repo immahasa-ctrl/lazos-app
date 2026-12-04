@@ -13,6 +13,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Calendar
 
+const val SETTINGS_VERSION = 2
+
 @Serializable
 enum class EngineType { SIN_CONEXION, GRATUITA, CLAUDE }
 
@@ -20,10 +22,12 @@ enum class EngineType { SIN_CONEXION, GRATUITA, CLAUDE }
 data class Settings(
     val userName: String = "",
     val birthYear: Int = 0,
-    val engine: EngineType = EngineType.SIN_CONEXION,
-    val freeProvider: FreeProvider = FreeProvider.GEMINI,
-    val freeBaseUrl: String = FreeProvider.GEMINI.baseUrl,
-    val freeModel: String = FreeProvider.GEMINI.defaultModel,
+    val engine: EngineType = EngineType.GRATUITA,
+    val freeProvider: FreeProvider = FreeProvider.SIN_CLAVE,
+    val freeBaseUrl: String = FreeProvider.SIN_CLAVE.baseUrl,
+    val freeModel: String = FreeProvider.SIN_CLAVE.defaultModel,
+    /** Versión de los ajustes, para actualizar los de versiones anteriores de la app. */
+    val version: Int = 1,
     val freeApiKey: String = "",
     val claudeApiKey: String = "",
     val claudeModel: String = "claude-opus-5-5",
@@ -49,7 +53,20 @@ class Store(context: Context) {
         tmp.renameTo(file(name))
     }
 
-    fun loadSettings(): Settings = read("settings.json", Settings.serializer(), Settings())
+    fun loadSettings(): Settings {
+        val s = read("settings.json", Settings.serializer(), Settings())
+        // Versiones anteriores empezaban en "sin conexión": pasa a la IA gratuita sin clave.
+        if (s.version < 2) {
+            val upgraded = if (s.engine == EngineType.SIN_CONEXION ||
+                (s.engine == EngineType.GRATUITA && s.freeProvider.needsKey && s.freeApiKey.isBlank())
+            ) s.copy(
+                engine = EngineType.GRATUITA, freeProvider = FreeProvider.SIN_CLAVE,
+                freeBaseUrl = FreeProvider.SIN_CLAVE.baseUrl, freeModel = FreeProvider.SIN_CLAVE.defaultModel,
+            ) else s
+            return upgraded.copy(version = SETTINGS_VERSION).also { saveSettings(it) }
+        }
+        return s
+    }
     fun saveSettings(s: Settings) = write("settings.json", Settings.serializer(), s)
 
     private val charactersSer = ListSerializer(Character.serializer())
