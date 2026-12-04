@@ -14,8 +14,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
+      - name: Usar el SDK de Android del sistema
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
       - name: Pruebas de la lógica
         run: ./gradlew :core:test
       - name: Compilar APK de depuración
