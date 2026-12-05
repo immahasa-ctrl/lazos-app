@@ -281,8 +281,22 @@ fun CreatorScreen(vm: AppViewModel, editing: Character?) {
                     }
                 }
             }
+            val aiVoices = ui.settings.elevenVoices
+            val aiOn = ui.settings.voiceEngine == com.lazos.app.data.VoiceEngine.ELEVENLABS && aiVoices.isNotEmpty()
+            if (aiOn) {
+                Label("⭐ Voz de IA")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(voice.aiVoiceId == null, { voice = voice.copy(aiVoiceId = null) }, { Text("Automática") })
+                    aiVoices.forEach { v ->
+                        FilterChip(voice.aiVoiceId == v.id, { voice = voice.copy(aiVoiceId = v.id) }, { Text(v.name) })
+                    }
+                }
+            }
             OutlinedButton(onClick = {
-                vm.voice.speak(greeting.ifBlank { "Hola, así sonará mi voz." }, voice)
+                val test = if (aiOn && voice.aiVoiceId == null) {
+                    vm.voiceFor(Character(id = editing?.id ?: name, name = name.ifBlank { "x" }, age = 18, gender = gender, tagline = "", personality = "", backstory = "", scenario = "", greeting = "", voice = voice))
+                } else voice
+                vm.voice.speak(greeting.ifBlank { "Hola, así sonará mi voz." }, test)
             }) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, null); Spacer(Modifier.size(6.dp)); Text("Probar voz")
             }

@@ -452,7 +452,64 @@ private fun SettingsScreen(vm: AppViewModel, s: Settings) {
                 Text("Leer las respuestas en voz alta", Modifier.weight(1f))
                 Switch(s.autoSpeak, { v -> vm.updateSettings { it.copy(autoSpeak = v) } })
             }
-            Text("La voz usa el motor de voz gratuito de tu móvil. Puedes instalar más voces en Ajustes de Android › Texto a voz.", style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            Text("Voz de los personajes", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.voiceEngine == com.lazos.app.data.VoiceEngine.MOVIL, { vm.updateSettings { it.copy(voiceEngine = com.lazos.app.data.VoiceEngine.MOVIL) } }, { Text("Voz del móvil (gratis)") })
+                FilterChip(s.voiceEngine == com.lazos.app.data.VoiceEngine.ELEVENLABS, { vm.updateSettings { it.copy(voiceEngine = com.lazos.app.data.VoiceEngine.ELEVENLABS) } }, { Text("⭐ Voces IA") })
+            }
+            Spacer(Modifier.height(6.dp))
+            if (s.voiceEngine == com.lazos.app.data.VoiceEngine.MOVIL) {
+                Text("La voz usa el motor de voz gratuito de tu móvil. Puedes instalar más voces en Ajustes de Android › Texto a voz.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(
+                    "Voces de IA muy realistas de ElevenLabs. Se paga por uso con tu propia clave; la app no cobra nada.\n" +
+                        "Cómo conseguir la clave:\n" +
+                        "1. Entra en elevenlabs.io y crea una cuenta.\n" +
+                        "2. Pulsa en tu perfil › «API Keys» › «Create API Key».\n" +
+                        "3. Copia la clave (empieza por «sk_…»), pégala aquí y pulsa «Probar clave».\n" +
+                        "Si algo falla, la app usa la voz del móvil automáticamente.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    s.elevenKey, { v -> vm.updateSettings { it.copy(elevenKey = v.trim()) } },
+                    label = { Text("Clave de ElevenLabs") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { vm.testElevenKey() }, enabled = s.elevenKey.isNotBlank() && !keyTesting) {
+                        Text(if (keyTesting) "Probando…" else "Probar clave")
+                    }
+                    ui.voiceKeyResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+                if (s.elevenVoices.isEmpty()) {
+                    Text("Pulsa «Probar clave» para cargar tus voces.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                } else {
+                    Text("${s.elevenVoices.size} voces listas. Cada personaje recibe una voz automáticamente; puedes cambiarla en el creador.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Calidad (coste aproximado)", style = MaterialTheme.typography.labelLarge)
+                listOf(
+                    Triple("eleven_flash_v2_5", "Rápida · ideal para videollamadas", "≈ 0,5 céntimos por respuesta"),
+                    Triple("eleven_multilingual_v2", "La más natural", "≈ 1 céntimo por respuesta"),
+                ).forEach { (id, title, cost) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { vm.updateSettings { it.copy(elevenModel = id) } }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(s.elevenModel == id, { vm.updateSettings { it.copy(elevenModel = id) } })
+                        Column(Modifier.weight(1f)) {
+                            Text(title)
+                            Text(cost, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+                val cloudError by vm.voice.cloudError.collectAsState()
+                cloudError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
             Spacer(Modifier.height(24.dp))
             TextButton(onClick = { confirmReset = true }) { Text("Cambiar perfil (nombre y edad)") }
         }

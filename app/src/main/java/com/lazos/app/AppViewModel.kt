@@ -64,6 +64,7 @@ data class UiState(
     /** Prueba de la clave de Claude. */
     val keyTesting: Boolean = false,
     val keyResult: String? = null,
+    val voiceKeyResult: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -81,6 +82,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             characters = Presets.characters + custom,
             relationships = store.loadRelationships(),
         )
+        applyVoiceSettings(_state.value.settings)
+    }
+
+    // ---------- Voz de IA ----------
+
+    private fun applyVoiceSettings(s: Settings) {
+        voice.cloud = if (s.voiceEngine == com.lazos.app.data.VoiceEngine.ELEVENLABS && s.elevenKey.isNotBlank())
+            VoiceManager.CloudConfig(s.elevenKey, s.elevenModel) else null
+    }
+
+    /**
+     * Voz con la que habla el personaje: si usa voces de IA y no tiene una elegida, se le asigna
+     * una de la cuenta según su género (siempre la misma para el mismo personaje).
+     */
+    fun voiceFor(c: Character): com.lazos.core.VoiceSettings {
+        val s = _state.value.settings
+        if (s.voiceEngine != com.lazos.app.data.VoiceEngine.ELEVENLABS || s.elevenVoices.isEmpty()) {
+            return c.voice.copy(aiVoiceId = null)
+        }
+        if (c.voice.aiVoiceId != null && s.elevenVoices.any { it.id == c.voice.aiVoiceId }) return c.voice
+        val g = c.gender.lowercase()
+        val wanted = when {
+            g.startsWith("muj") || g.startsWith("fem") || g == "chica" -> "female"
+            g.startsWith("hom") || g.startsWith("mas") || g == "chico" -> "male"
+            else -> ""
+        }
+        val pool = s.elevenVoices.filter { wanted.isNotEmpty() && it.gender.equals(wanted, true) }.ifEmpty { s.elevenVoices }
+        val pick = pool[Math.floorMod(c.id.hashCode(), pool.size)]
+        return c.voice.copy(aiVoiceId = pick.id)
+    }
+
+    /** Comprueba la clave de ElevenLabs, descarga la lista de voces y activa las voces de IA. */
+    fun testElevenKey() {
+        val key = _state.value.settings.elevenKey
+        _state.update { it.copy(keyTesting = true, voiceKeyResult = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { com.lazos.app.voice.ElevenLabs.listVoices(key) }
+            }
+            result.onSuccess { voices ->
+                updateSettings { it.copy(voiceEngine = com.lazos.app.data.VoiceEngine.ELEVENLABS, elevenVoices = voices) }
+                _state.update { it.copy(keyTesting = false, voiceKeyResult = "✅ ¡Funciona! ${voices.size} voces disponibles.") }
+            }.onFailure { e ->
+                _state.update { it.copy(keyTesting = false, voiceKeyResult = "❌ ${e.message ?: "No se pudo conectar."}") }
+            }
+        }
     }
 
     // ---------- Navegación ----------
@@ -113,6 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val new = transform(_state.value.settings)
         store.saveSettings(new)
         _state.update { it.copy(settings = new) }
+        applyVoiceSettings(new)
     }
 
     /** Comprueba la clave de Claude con una petición mínima y, si funciona, activa Claude. */
@@ -330,7 +378,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             if (mode == ConversationMode.LLAMADA || s.autoSpeak) {
-                voice.speak(reply.text, c.voice) { onSpoken?.invoke() }
+                voice.speak(reply.text, voiceFor(c)) { onSpoken?.invoke() }
             } else {
                 onSpoken?.invoke()
             }
@@ -367,7 +415,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun speakMessage(characterId: String, msg: ChatMessage) {
         val c = character(characterId) ?: return
-        voice.speak(msg.text, c.voice)
+        voice.speak(msg.text, voiceFor(c))
     }
 
     fun finishCall(characterId: String) {

@@ -16,6 +16,9 @@ import java.util.Calendar
 const val SETTINGS_VERSION = 2
 
 @Serializable
+enum class VoiceEngine { MOVIL, ELEVENLABS }
+
+@Serializable
 enum class EngineType { SIN_CONEXION, GRATUITA, CLAUDE }
 
 @Serializable
@@ -32,6 +35,11 @@ data class Settings(
     val claudeApiKey: String = "",
     val claudeModel: String = "claude-opus-5-5",
     val autoSpeak: Boolean = true,
+    /** Voz: la del móvil (gratis) o voces de IA realistas de ElevenLabs (de pago, con clave propia). */
+    val voiceEngine: VoiceEngine = VoiceEngine.MOVIL,
+    val elevenKey: String = "",
+    val elevenModel: String = "eleven_flash_v2_5",
+    val elevenVoices: List<com.lazos.core.AiVoice> = emptyList(),
 ) {
     val onboarded: Boolean get() = userName.isNotBlank() && birthYear > 0
     val userAge: Int get() = if (birthYear <= 0) 0 else Calendar.getInstance().get(Calendar.YEAR) - birthYear

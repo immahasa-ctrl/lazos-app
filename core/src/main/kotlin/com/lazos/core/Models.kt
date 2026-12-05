@@ -33,7 +33,13 @@ data class VoiceSettings(
     val languageTag: String = "es-ES",
     /** Nombre de voz concreta del sistema (opcional). */
     val voiceName: String? = null,
+    /** Voz de IA (ElevenLabs) elegida para el personaje. Si es null se asigna una automáticamente. */
+    val aiVoiceId: String? = null,
 )
+
+/** Voz de IA disponible en la cuenta de ElevenLabs de la persona usuaria. */
+@Serializable
+data class AiVoice(val id: String, val name: String, val gender: String = "")
 
 @Serializable
 data class Character(

@@ -97,7 +97,7 @@ fun CallScreen(vm: AppViewModel, state: UiState, c: Character) {
     LaunchedEffect(Unit) {
         delay(800) // "sonando…"
         val hello = listOf("¡Hola! Qué ilusión que me llames.", "¡Hey! Justo pensaba en ti.", "¡Hola! ¿Me oyes bien?").random()
-        vm.voice.speak(hello, c.voice) {
+        vm.voice.speak(hello, vm.voiceFor(c)) {
             if (hasMic) listenLoop() else permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
