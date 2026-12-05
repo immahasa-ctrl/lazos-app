@@ -105,6 +105,32 @@ class ClaudeStoryAi(
             PhotoCharacter.parse(response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString(""), photoPath)
         }
 
+    /** Prueba rápida de la clave. Devuelve null si funciona o el motivo del error. */
+    suspend fun testKey(): String? = withContext(Dispatchers.IO) {
+        try {
+            client.messages().create(
+                MessageCreateParams.builder()
+                    .model(model)
+                    .maxTokens(1000L)
+                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
+                    .addUserMessage("Responde solo: OK")
+                    .build()
+            )
+            null
+        } catch (e: UnauthorizedException) {
+            "La clave no es válida. Cópiala otra vez."
+        } catch (e: com.anthropic.errors.PermissionDeniedException) {
+            "La clave no tiene permiso para este modelo."
+        } catch (e: com.anthropic.errors.BadRequestException) {
+            if (e.message.orEmpty().contains("credit", ignoreCase = true)) "No tienes saldo: añade crédito en «Billing»."
+            else "Petición rechazada: ${e.message}"
+        } catch (e: AnthropicServiceException) {
+            "Error del servicio (${e.statusCode()})."
+        } catch (e: Exception) {
+            "No se pudo conectar. Revisa tu conexión."
+        }
+    }
+
     private fun replySchema(): JsonOutputFormat.Schema =
         JsonOutputFormat.Schema.builder()
             .putAdditionalProperty("type", JsonValue.from("object"))

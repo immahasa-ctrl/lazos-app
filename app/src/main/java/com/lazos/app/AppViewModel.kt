@@ -61,6 +61,9 @@ data class UiState(
     val photoBusy: Boolean = false,
     val photoDraft: Character? = null,
     val photoError: String? = null,
+    /** Prueba de la clave de Claude. */
+    val keyTesting: Boolean = false,
+    val keyResult: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -110,6 +113,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val new = transform(_state.value.settings)
         store.saveSettings(new)
         _state.update { it.copy(settings = new) }
+    }
+
+    /** Comprueba la clave de Claude con una petición mínima y, si funciona, activa Claude. */
+    fun testClaudeKey() {
+        val s = _state.value.settings
+        _state.update { it.copy(keyTesting = true, keyResult = null) }
+        viewModelScope.launch {
+            val error = ClaudeStoryAi(s.claudeApiKey, s.claudeModel).testKey()
+            if (error == null) updateSettings { it.copy(engine = EngineType.CLAUDE) }
+            _state.update { it.copy(keyTesting = false, keyResult = error?.let { e -> "❌ $e" } ?: "✅ ¡Funciona! Claude activado.") }
+        }
     }
 
     private fun engine(s: Settings): StoryAi = when (s.engine) {

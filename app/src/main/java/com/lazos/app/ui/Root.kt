@@ -344,6 +344,9 @@ fun AffinityBar(rel: Relationship, modifier: Modifier = Modifier) {
 
 @Composable
 private fun SettingsScreen(vm: AppViewModel, s: Settings) {
+    val ui by vm.state.collectAsState()
+    val keyTesting = ui.keyTesting
+    val keyResult = ui.keyResult
     var confirmReset by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
@@ -361,12 +364,12 @@ private fun SettingsScreen(vm: AppViewModel, s: Settings) {
             )
             Spacer(Modifier.height(20.dp))
             Text("Motor de IA", style = MaterialTheme.typography.titleMedium)
-            Text("Todas las opciones gratuitas funcionan sin pagar nada.", style = MaterialTheme.typography.bodySmall)
+            Text("Claude da la mejor calidad (de pago por uso con tu clave). Las otras opciones son gratis.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(s.engine == EngineType.SIN_CONEXION, { vm.updateSettings { it.copy(engine = EngineType.SIN_CONEXION) } }, { Text("Sin conexión") })
+                FilterChip(s.engine == EngineType.CLAUDE, { vm.updateSettings { it.copy(engine = EngineType.CLAUDE) } }, { Text("⭐ Claude") })
                 FilterChip(s.engine == EngineType.GRATUITA, { vm.updateSettings { it.copy(engine = EngineType.GRATUITA) } }, { Text("IA gratuita") })
-                FilterChip(s.engine == EngineType.CLAUDE, { vm.updateSettings { it.copy(engine = EngineType.CLAUDE) } }, { Text("Claude") })
+                FilterChip(s.engine == EngineType.SIN_CONEXION, { vm.updateSettings { it.copy(engine = EngineType.SIN_CONEXION) } }, { Text("Sin conexión") })
             }
             Spacer(Modifier.height(12.dp))
             when (s.engine) {
@@ -399,16 +402,49 @@ private fun SettingsScreen(vm: AppViewModel, s: Settings) {
                 }
                 EngineType.CLAUDE -> {
                     Text(
-                        "Opcional y de pago por uso: necesitas tu propia clave de la consola de Anthropic (platform.claude.com). " +
-                            "Da las conversaciones de más calidad.",
+                        "La IA de más calidad para personajes e historias. Se paga por uso con tu propia clave; la app no cobra nada.\n" +
+                            "Cómo conseguir la clave:\n" +
+                            "1. Entra en platform.claude.com y crea una cuenta.\n" +
+                            "2. En «Billing» (Facturación) añade saldo, por ejemplo 5 $.\n" +
+                            "3. En «API Keys» pulsa «Create Key» y copia la clave (empieza por «sk-ant-…»).\n" +
+                            "4. Pégala aquí abajo y pulsa «Probar clave».",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         s.claudeApiKey, { v -> vm.updateSettings { it.copy(claudeApiKey = v.trim()) } },
                         label = { Text("Clave de API de Claude") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(s.claudeModel, { v -> vm.updateSettings { it.copy(claudeModel = v.trim()) } }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { vm.testClaudeKey() }, enabled = s.claudeApiKey.isNotBlank() && !keyTesting) {
+                            Text(if (keyTesting) "Probando…" else "Probar clave")
+                        }
+                        keyResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Modelo (coste aproximado por mensaje)", style = MaterialTheme.typography.labelLarge)
+                    listOf(
+                        Triple("claude-opus-5-5", "Opus 5.5 · la mejor calidad", "≈ 2 céntimos"),
+                        Triple("claude-sonnet-5-5", "Sonnet 5.5 · muy buena y más barata", "≈ 1 céntimo"),
+                        Triple("claude-haiku-5-5", "Haiku 5.5 · rápida y baratísima", "< 0,1 céntimos"),
+                    ).forEach { (id, title, cost) ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable { vm.updateSettings { it.copy(claudeModel = id) } }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(s.claudeModel == id, { vm.updateSettings { it.copy(claudeModel = id) } })
+                            Column(Modifier.weight(1f)) {
+                                Text(title)
+                                Text(cost, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
+                    Text(
+                        "Con 5 $ de saldo tienes unos 250 mensajes con Opus, 500 con Sonnet o miles con Haiku. Las fotos cuestan algo más.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
             Spacer(Modifier.height(20.dp))
